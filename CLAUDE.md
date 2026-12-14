@@ -1,9 +1,9 @@
 # Random-turn minichess: two learners, one game (undergraduate RL project)
 
 Game: Gardner's 5x5 minichess in which a fair coin, flipped before every move, decides
-who makes that move. Question: when two different kinds of RL learner (a value-based
-learner and a policy-gradient learner) train against each other, what does each learn,
-and do strength, robustness and knowledge tell the same story?
+who makes that move. Question: when two different kinds of RL learner (deep Q-learning
+and PPO) train against each other, what does each learn, and do strength, robustness
+and knowledge tell the same story?
 
 The rules and the decision log below are loaded into every session:
 

@@ -2,7 +2,7 @@
 
 An undergraduate reinforcement learning project. The game is Gardner's 5x5 minichess
 with one change: a fair coin, flipped before every move, decides who moves. Two
-different kinds of RL learner, a value-based TD(lambda) learner and a PPO policy-gradient
+different kinds of RL learner, a deep Q-learning (DQN) learner and a PPO policy-gradient
 learner, train against each other on the full game. The question is what each learns,
 and whether strength against fixed opponents, robustness against trained exploiters, and
 the knowledge each agent forms tell the same story.

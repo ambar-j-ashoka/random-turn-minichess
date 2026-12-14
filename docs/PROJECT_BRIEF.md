@@ -56,9 +56,9 @@ matters), has perfect information, and has gamma = 1 because every game ends.
 the coin. Terminal states carry the result.
 
 **Afterstates.** The position after a move and before the next coin flip is an
-afterstate (Sutton & Barto 6.8). A learner can estimate V(position) and, when it wins
-the coin, choose the move whose resulting position is best for it. The coin's known odds
-are then used exactly, with no need to learn action values.
+afterstate (Sutton & Barto 6.8). A learner could estimate V(position) and use the coin's
+known odds exactly. Our value-based learner keeps to textbook Q-learning instead (P11):
+it learns a value for each move in each decision state and does not use this structure.
 
 **Bellman equation of the game** (V from White's point of view, V = result at terminal
 states):
@@ -115,26 +115,39 @@ agree?
 
 - **C0. Warm-up (sanity check).** Each learner trains against the fixed baselines only.
   This is an MDP, so it should learn; if it doesn't, fix it before anything else.
-- **C1. Co-training.** Learner V against learner P, both updating.
-- **C2. Self-play controls.** V against a copy of itself; P against a copy of itself.
+- **C1. Co-training.** Learner Q against learner P, both updating.
+- **C2. Self-play controls.** Q against a copy of itself; P against a copy of itself.
 - **C3. (optional) Opponent pool.** Each learner trains against a mix of the rival's
   past checkpoints instead of only its latest version, a standard remedy for cycling
   (compare fictitious play and PSRO, Lanctot et al. 2017).
 
-**The two learners** (open decision O8; this is the recommendation):
+**The two learners** (decided 2026-12-14, P11):
 
-- **V, value-based.** An afterstate value network V(position), trained by TD(lambda), the
-  TD-Gammon recipe (Tesauro 1995; Sutton & Barto 12.1-12.2 and 16.1). When it wins the
-  coin it picks the move whose resulting position it values most, epsilon-greedily
-  during training. What its update target assumes about the rival's moves is open
-  decision O9.
+- **Q, value-based: deep Q-learning (DQN).** Q-learning, kept as simple as the full game
+  allows (Watkins & Dayan 1992; Sutton & Barto 6.5; Mnih et al. 2015).
+  - **The network.** A table cannot hold the full game's positions, so a network
+    estimates Q(decision state, move). Its outputs cover the 3126 action indices, masked
+    to the legal moves, and its input includes the mover plane.
+  - **Acting.** When it wins the coin it plays the legal move with the highest Q value,
+    epsilon-greedily during training.
+  - **Training.** Use the two standard DQN parts: a replay buffer and a target network.
+    Plain Q-learning with a network needs them to stay stable. Add no later extras
+    (double, dueling or prioritized replay) unless a measured problem calls for one.
+  - **Open question.** What its update target assumes about the rival is open
+    decision O9.
+  - **Risk.** Q-learning with a network combines function approximation, bootstrapping
+    and off-policy updates: the "deadly triad", which can make values diverge (Sutton &
+    Barto 11.3). The replay buffer and target network are the standard guards, and
+    condition C0 checks that it learns at all.
 - **P, policy-gradient.** A PPO actor-critic (Schulman et al. 2017; advantages by GAE,
   Schulman et al. 2016). The policy head is a categorical distribution over the 3126
   action indices, masked to the legal moves; the input includes the mover plane; the
   critic estimates the value of the decision state.
 
-Why this pair: one learns how good positions are and acts by looking one move ahead; the
-other learns a policy directly. They differ in exactly what an RL course contrasts.
+Why this pair: Q-learning learns the value of each move and acts greedily on it,
+learning off-policy from replayed games. PPO learns a policy directly from its own recent
+games, on-policy. Value-based versus policy-gradient is the central contrast of an RL
+course.
 
 **Fixed baselines** (O10):
 
@@ -180,18 +193,19 @@ All evaluations use frozen checkpoints saved every K training games (K is part o
 **Knowledge (probes).** Draw a fixed probe set of positions from games of all agents and
 baselines, save it once, and reuse it for every checkpoint.
 
-- **Learned piece values.** Regress each agent's position values (V's network, P's
-  critic) on the material difference per piece type; report the values relative to a
-  pawn.
+- **Learned piece values.** Regress each agent's position values (Q's best-move value,
+  max over a of Q(s, a), and P's critic) on the material difference per piece type;
+  report the values relative to a pawn.
 - **Worth of the coin.** How much an agent thinks winning the next flip is worth in a
   position:
-  - for V: its best own move's value minus the value after the rival's best reply;
+  - for Q: its best move's value now, minus its best move's value after the rival's
+    most damaging move (the rival moves first, then Q);
   - for P: the critic's value with itself to move minus with the rival to move.
   
   Study how this changes with material and with king exposure.
 - **King safety.** How often an agent leaves its own king capturable in one move. Under
   random turns, one lost coin flip then loses the game.
-- **Agreement.** How often V and P choose the same move in the same decision states, and
+- **Agreement.** How often Q and P choose the same move in the same decision states, and
   the rank correlation of their position values.
 
 These are measurements, not predictions: nothing is known yet about what they will show.
@@ -214,9 +228,8 @@ These are measurements, not predictions: nothing is known yet about what they wi
 - Square index `sq = 5 * rank + file` (a1 = 0, e5 = 24); signed piece codes as in 8x8.
 - `Position(board: tuple of 25 ints, h: int)`, frozen dataclass; decision state
   `(position, mover)`. Text form: `rnbqk/ppppp/5/PPPPP/RNBQK 0`.
-- Network input: 12 piece planes + 1 plane of h / N_QUIET = 13 x 5 x 5 for V(position);
-  add a mover plane (14 x 5 x 5) for policies. The 8x8 castling and en passant planes
-  disappear.
+- Network input for both learners: 12 piece planes + 1 plane of h / N_QUIET + 1 mover
+  plane = 14 x 5 x 5. The 8x8 castling and en passant planes disappear.
 - Action index `(frm * 25 + to) * 5 + slot` (slot 0 none, 1-4 = N, B, R, Q),
   PASS = 3125, 3126 indices, masked to legal moves.
 
@@ -269,7 +282,7 @@ the encodings. Done when these tests pass:
 
 **M3. The two learners.**
 
-- Build V and P, run short smoke tests in the cloud session, then run condition C0 on
+- Build Q and P, run short smoke tests in the cloud session, then run condition C0 on
   Colab.
 - Done when:
   - checkpoint and resume are tested;
@@ -303,19 +316,20 @@ condition and seed.
 ## 10. Reading list (core)
 
 - Sutton & Barto, *Reinforcement Learning: An Introduction*, 2nd ed.:
-  - basics: 3.1-3.6, 4.1-4.4, 5.1-5.4, 6.1-6.6;
+  - basics: 3.1-3.6, 4.1-4.4, 5.1-5.4, 6.1-6.6 (Q-learning is 6.5);
   - afterstates: 6.8;
   - function approximation: 9.1-9.3;
-  - TD(lambda): 12.1-12.2;
+  - the deadly triad: 11.3;
   - policy gradients: 13.1-13.5;
-  - TD-Gammon: 16.1.
+  - DQN on Atari: 16.5.
 - Albrecht, Christianos & Schafer, *Multi-Agent Reinforcement Learning* (2024): 3.1, 3.3,
   4.1-4.4, 5.1-5.5, 6.1-6.3.1, 9.8.
 - **Foundations of Markov games:**
   - Shapley (1953), *Stochastic Games*;
   - Littman (1994), *Markov games as a framework for multi-agent reinforcement learning*.
 - **The two learners:**
-  - Tesauro (1995), *Temporal difference learning and TD-Gammon*;
+  - Watkins & Dayan (1992), *Q-learning*;
+  - Mnih et al. (2015), *Human-level control through deep reinforcement learning*;
   - Schulman et al. (2017), *Proximal Policy Optimization Algorithms*;
   - Schulman et al. (2016), *High-Dimensional Continuous Control Using Generalized
     Advantage Estimation*.
